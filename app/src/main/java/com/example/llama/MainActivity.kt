@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,17 +31,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.fragment.app.FragmentActivity
+import com.arm.aichat.AiChat
+import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
-class MainActivity : FragmentActivity() {
-    private val llama = LlamaAndroid()
+class MainActivity : AppCompatActivity() {
+    private lateinit var engine: InferenceEngine
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        engine = AiChat.getInferenceEngine(applicationContext)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
@@ -56,8 +60,15 @@ class MainActivity : FragmentActivity() {
                     onAuthenticated = { isAuthenticated = true }
                 )
             } else {
-                JarvisMainScreen(llama)
+                JarvisMainScreen(engine)
             }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::engine.isInitialized) {
+            engine.destroy()
         }
     }
 }
@@ -279,7 +290,7 @@ fun HoloReactor3D(isThinking: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun JarvisMainScreen(llama: LlamaAndroid) {
+fun JarvisMainScreen(engine: InferenceEngine) {
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(listOf("J.A.R.V.I.S.: Доступ разрешен. Инициализация ядра...")) }
     var input by remember { mutableStateOf("") }
@@ -290,13 +301,18 @@ fun JarvisMainScreen(llama: LlamaAndroid) {
 
     LaunchedEffect(Unit) {
         scope.launch(Dispatchers.IO) {
-            val modelFile = File("/sdcard/Download/model.gguf")
-            if (modelFile.exists()) {
-                llama.load(modelFile.absolutePath)
-                isModelLoaded = true
-                messages = messages + "J.A.R.V.I.S.: Ядро Qwen 3.5 загружено. Жду команд."
-            } else {
-                messages = messages + "ОШИБКА: Файл /sdcard/Download/model.gguf не найден!"
+            try {
+                val modelFile = File("/sdcard/Download/model.gguf")
+                if (modelFile.exists()) {
+                    engine.loadModel(modelFile.absolutePath)
+                    engine.setSystemPrompt(sysPrompt)
+                    isModelLoaded = true
+                    messages = messages + "J.A.R.V.I.S.: Ядро Qwen 3.5 загружено. Жду команд."
+                } else {
+                    messages = messages + "ОШИБКА: Файл /sdcard/Download/model.gguf не найден!"
+                }
+            } catch (e: Exception) {
+                messages = messages + "ОШИБКА ЗАГРУЗКИ: ${e.message}"
             }
         }
     }
@@ -355,10 +371,9 @@ fun JarvisMainScreen(llama: LlamaAndroid) {
                     messages = messages + "ТЫ: $userText"
                     isThinking = true
                     scope.launch(Dispatchers.IO) {
-                        val fullPrompt = "<|im_start|>system\n$sysPrompt<|im_end|>\n<|im_start|>user\n$userText<|im_end|>\n<|im_start|>assistant\n"
                         var reply = ""
                         messages = messages + "J.A.R.V.I.S.: "
-                        llama.send(fullPrompt).collect { token ->
+                        engine.sendUserPrompt(userText).collect { token ->
                             reply += token
                             messages = messages.dropLast(1) + "J.A.R.V.I.S.: $reply"
                         }
