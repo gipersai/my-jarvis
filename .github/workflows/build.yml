@@ -10,10 +10,8 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Setup Android NDK
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r26d
+      - name: Accept Android SDK Licenses
+        run: yes | sdkmanager --licenses || true
       - name: Build APK
         run: chmod +x gradlew && ./gradlew assembleDebug
       - name: Upload APK
