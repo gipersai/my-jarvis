@@ -288,7 +288,7 @@ fun JarvisMainScreen(engine: InferenceEngine) {
         }
     }
     val speechRecognizer = remember {
-        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+        if (true) {
             SpeechRecognizer.createSpeechRecognizer(context).apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(p: Bundle?) { isListening = true }
@@ -296,7 +296,7 @@ fun JarvisMainScreen(engine: InferenceEngine) {
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(b: ByteArray?) {}
                     override fun onEndOfSpeech() { isListening = false }
-                    override fun onError(err: Int) { isListening = false }
+                    override fun onError(err: Int) { isListening = false; Toast.makeText(context, "Ошибка микрофона: $err", Toast.LENGTH_SHORT).show() }
                     override fun onResults(results: Bundle?) {
                         isListening = false
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -319,7 +319,7 @@ fun JarvisMainScreen(engine: InferenceEngine) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            
         }
         speechRecognizer?.startListening(intent)
     }
