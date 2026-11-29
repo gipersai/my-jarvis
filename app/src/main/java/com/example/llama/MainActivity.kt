@@ -68,13 +68,13 @@ val jarvisThemes = listOf(
 
 class JarvisSettings(context: Context) {
     private val prefs = context.getSharedPreferences("jarvis_hud_prefs", Context.MODE_PRIVATE)
-    var themeIndex by mutableIntStateOf(prefs.getInt("theme", 0))
-    var sphereSize by mutableFloatStateOf(prefs.getFloat("sphereSize", 120f))
-    var fontSize by mutableFloatStateOf(prefs.getFloat("fontSize", 14f))
+    var themeIndex by mutableStateOf(prefs.getInt("theme", 0))
+    var sphereSize by mutableStateOf(prefs.getFloat("sphereSize", 120f))
+    var fontSize by mutableStateOf(prefs.getFloat("fontSize", 14f))
     var useMonoFont by mutableStateOf(prefs.getBoolean("useMono", true))
     var skipBio by mutableStateOf(prefs.getBoolean("skipBio", false))
-    var ttsRate by mutableFloatStateOf(prefs.getFloat("ttsRate", 1.05f))
-    var ttsPitch by mutableFloatStateOf(prefs.getFloat("ttsPitch", 0.95f))
+    var ttsRate by mutableStateOf(prefs.getFloat("ttsRate", 1.05f))
+    var ttsPitch by mutableStateOf(prefs.getFloat("ttsPitch", 0.95f))
     var sysPrompt by mutableStateOf(prefs.getString("sysPrompt", "Тебя зовут Джарвис. Ты мой личный локальный ИИ-помощник на Samsung Galaxy S25 Ultra. Никогда не называй себя Алисой или Qwen. Отвечай строго на русском языке, четко, уверенно и без лишних вступлений.") ?: "")
 
     fun save() {
