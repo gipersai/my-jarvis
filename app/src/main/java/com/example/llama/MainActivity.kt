@@ -1,4 +1,7 @@
 package com.example.llama
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.lerp
 import android.Manifest
 import android.content.Context
 import android.content.Intent
