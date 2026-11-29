@@ -1,3 +1,4 @@
+plugins { id("org.jetbrains.kotlin.plugin.compose") version "2.3.0" }
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.jetbrains.kotlin.android)
@@ -60,9 +61,6 @@ dependencies {
 android {
     buildFeatures {
         compose = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 }
 
