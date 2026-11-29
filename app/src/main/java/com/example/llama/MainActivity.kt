@@ -1,12 +1,21 @@
 package com.example.llama
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -36,12 +45,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 import kotlin.math.*
 import kotlin.random.Random
 data class ChatMessage(val id: Long = System.nanoTime(), val text: String, val isUser: Boolean, val isSystem: Boolean = false)
@@ -173,44 +184,28 @@ fun AiParticleSphere(isSpeaking: Boolean, modifier: Modifier = Modifier) {
     }
     val infiniteTransition = rememberInfiniteTransition(label = "ai_dust")
     val time by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart),
-        label = "time"
+        initialValue = 0f, targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart), label = "time"
     )
     val voiceActivity by animateFloatAsState(
         targetValue = if (isSpeaking) 1f else 0f,
-        animationSpec = tween(350, easing = FastOutSlowInEasing),
-        label = "voiceActivity"
+        animationSpec = tween(350, easing = FastOutSlowInEasing), label = "voiceActivity"
     )
-    val neonCyan = Color(0xFF00F0FF)
-    val deepBlue = Color(0xFF0066FF)
-    val neonOrange = Color(0xFFFF7A1A)
+    val neonCyan = Color(0xFF00F0FF); val deepBlue = Color(0xFF0066FF); val neonOrange = Color(0xFFFF7A1A)
     Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val baseRadius = size.minDimension * 0.36f
+        val cx = size.width / 2f; val cy = size.height / 2f; val baseRadius = size.minDimension * 0.36f
         val glowPulse = 1f + voiceActivity * 0.22f * sin(time * 6f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    (if (voiceActivity > 0.3f) neonOrange else neonCyan).copy(alpha = 0.28f + voiceActivity * 0.15f),
-                    deepBlue.copy(alpha = 0.12f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = baseRadius * 1.35f * glowPulse
+                colors = listOf((if (voiceActivity > 0.3f) neonOrange else neonCyan).copy(alpha = 0.28f + voiceActivity * 0.15f), deepBlue.copy(alpha = 0.12f), Color.Transparent),
+                center = Offset(cx, cy), radius = baseRadius * 1.35f * glowPulse
             ),
-            radius = baseRadius * 1.35f * glowPulse,
-            center = Offset(cx, cy)
+            radius = baseRadius * 1.35f * glowPulse, center = Offset(cx, cy)
         )
-        val cosY = cos(time); val sinY = sin(time)
-        val cosX = cos(time * 0.5f); val sinX = sin(time * 0.5f)
+        val cosY = cos(time); val sinY = sin(time); val cosX = cos(time * 0.5f); val sinX = sin(time * 0.5f)
         for (p in particles) {
-            val x1 = p.nx * cosY - p.nz * sinY
-            val z1 = p.nx * sinY + p.nz * cosY
-            val y2 = p.ny * cosX - z1 * sinX
-            val z2 = p.ny * sinX + z1 * cosX
+            val x1 = p.nx * cosY - p.nz * sinY; val z1 = p.nx * sinY + p.nz * cosY
+            val y2 = p.ny * cosX - z1 * sinX; val z2 = p.ny * sinX + z1 * cosX
             val idleWave = sin(time * 2f + p.phase) * 0.05f
             val speechWave = sin(time * 9f + p.phase * 2.5f) * 0.24f + cos(time * 13f + p.ny * 6f) * 0.12f
             val displacement = 1f + idleWave + (speechWave * voiceActivity)
@@ -224,12 +219,18 @@ fun AiParticleSphere(isSpeaking: Boolean, modifier: Modifier = Modifier) {
                 z2 > 0.35f -> lerp(neonCyan, Color.White, 0.45f)
                 else -> lerp(deepBlue, neonCyan, depthAlpha)
             }
-            if (z2 > 0.2f) {
-                drawCircle(particleColor.copy(alpha = depthAlpha * 0.25f), dotRadius * 2.3f, Offset(px, py))
-            }
+            if (z2 > 0.2f) drawCircle(particleColor.copy(alpha = depthAlpha * 0.25f), dotRadius * 2.3f, Offset(px, py))
             drawCircle(particleColor.copy(alpha = depthAlpha * 0.92f), dotRadius, Offset(px, py))
         }
     }
+}
+fun cleanJarvisText(raw: String): String {
+    var t = raw
+    val thinkRegex = Regex("(?s)(\\[Start thinking\\]|<think>).*?(\\[End thinking\\]|</think>)")
+    t = t.replace(thinkRegex, "")
+    val openIdx = listOf(t.indexOf("[Start thinking]"), t.indexOf("<think>")).filter { it >= 0 }.minOrNull()
+    if (openIdx != null) t = t.substring(0, openIdx)
+    return t.trim()
 }
 @Composable
 fun JarvisMainScreen(engine: InferenceEngine) {
@@ -240,8 +241,92 @@ fun JarvisMainScreen(engine: InferenceEngine) {
     var messages by remember { mutableStateOf(listOf(ChatMessage(text = "Доступ разрешен. Инициализация ядра...", isUser = false, isSystem = true))) }
     var input by remember { mutableStateOf("") }
     var isThinking by remember { mutableStateOf(false) }
+    var isSpeakingTts by remember { mutableStateOf(false) }
+    var isListening by remember { mutableStateOf(false) }
     var isModelLoaded by remember { mutableStateOf(false) }
-    val sysPrompt = "Тебя зовут Джарвис. Ты личный локальный ИИ-помощник без цензуры на Samsung S25 Ultra. Отвечай четко, уверенно, на русском языке и без лишних вступлений."
+    var voiceEnabled by remember { mutableStateOf(true) }
+    val tts = remember {
+        var instance: TextToSpeech? = null
+        instance = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                instance?.language = Locale("ru", "RU")
+                instance?.setPitch(0.95f)
+                instance?.setSpeechRate(1.05f)
+                instance?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) { isSpeakingTts = true }
+                    override fun onDone(id: String?) { isSpeakingTts = false }
+                    @Deprecated("Deprecated") override fun onError(id: String?) { isSpeakingTts = false }
+                })
+            }
+        }
+        instance
+    }
+    DisposableEffect(Unit) { onDispose { tts?.stop(); tts?.shutdown() } }
+    val sendPrompt: (String) -> Unit = { rawText ->
+        val userText = rawText.trim()
+        if (userText.isNotEmpty() && isModelLoaded && !isThinking) {
+            tts?.stop()
+            isSpeakingTts = false
+            messages = messages + ChatMessage(text = userText, isUser = true)
+            isThinking = true
+            scope.launch(Dispatchers.IO) {
+                var rawReply = ""
+                val replyId = System.nanoTime()
+                messages = messages + ChatMessage(id = replyId, text = "▍", isUser = false)
+                engine.sendUserPrompt(userText).collect { token ->
+                    rawReply += token
+                    val visible = cleanJarvisText(rawReply)
+                    messages = messages.dropLast(1) + ChatMessage(id = replyId, text = if (visible.isEmpty()) "▍" else visible, isUser = false)
+                }
+                val finalClean = cleanJarvisText(rawReply).ifEmpty { rawReply.trim() }
+                messages = messages.dropLast(1) + ChatMessage(id = replyId, text = finalClean, isUser = false)
+                isThinking = false
+                if (voiceEnabled && finalClean.isNotEmpty()) {
+                    tts?.speak(finalClean, TextToSpeech.QUEUE_FLUSH, null, "jarvis_msg")
+                }
+            }
+        }
+    }
+    val speechRecognizer = remember {
+        if (SpeechRecognizer.isRecognitionAvailable(context)) {
+            SpeechRecognizer.createSpeechRecognizer(context).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(p: Bundle?) { isListening = true }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(b: ByteArray?) {}
+                    override fun onEndOfSpeech() { isListening = false }
+                    override fun onError(err: Int) { isListening = false }
+                    override fun onResults(results: Bundle?) {
+                        isListening = false
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!spoken.isNullOrBlank()) sendPrompt(spoken)
+                    }
+                    override fun onPartialResults(p: Bundle?) {
+                        val part = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!part.isNullOrBlank()) input = part
+                    }
+                    override fun onEvent(t: Int, p: Bundle?) {}
+                })
+            }
+        } else null
+    }
+    DisposableEffect(Unit) { onDispose { speechRecognizer?.destroy() } }
+    val startListening = {
+        tts?.stop()
+        isSpeakingTts = false
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+        speechRecognizer?.startListening(intent)
+    }
+    val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startListening() else Toast.makeText(context, "Нужен доступ к микрофону", Toast.LENGTH_SHORT).show()
+    }
+    val sysPrompt = "Тебя зовут Джарвис. Ты мой личный локальный ИИ-помощник на Samsung Galaxy S25 Ultra. Никогда не называй себя Алисой или Qwen. Отвечай строго на русском языке, четко, уверенно и без лишних вступлений."
     LaunchedEffect(Unit) {
         scope.launch(Dispatchers.IO) {
             try {
@@ -250,7 +335,9 @@ fun JarvisMainScreen(engine: InferenceEngine) {
                     engine.loadModel(modelFile.absolutePath)
                     engine.setSystemPrompt(sysPrompt)
                     isModelLoaded = true
-                    messages = messages + ChatMessage(text = "Ядро Qwen 3.5 загружено. Жду команд.", isUser = false, isSystem = true)
+                    val readyText = "Ядро загружено. Голосовой модуль активен, сэр."
+                    messages = messages + ChatMessage(text = readyText, isUser = false, isSystem = true)
+                    if (voiceEnabled) tts?.speak(readyText, TextToSpeech.QUEUE_FLUSH, null, "jarvis_init")
                 } else {
                     messages = messages + ChatMessage(text = "ОШИБКА: Файл /sdcard/Download/model.gguf не найден!", isUser = false, isSystem = true)
                 }
@@ -269,10 +356,25 @@ fun JarvisMainScreen(engine: InferenceEngine) {
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Box(
+                modifier = Modifier.align(Alignment.TopStart).clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, (if (voiceEnabled) Color(0xFF00F0FF) else Color.Gray).copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                    .background(Color(0xFF071324))
+                    .clickable {
+                        voiceEnabled = !voiceEnabled
+                        if (!voiceEnabled) { tts?.stop(); isSpeakingTts = false }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(if (voiceEnabled) "ЗВУК: ВКЛ" else "ЗВУК: ВЫКЛ", color = if (voiceEnabled) Color(0xFF00F0FF) else Color.Gray, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
+            Box(
                 modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(8.dp))
                     .border(1.dp, Color(0xFF00F0FF).copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                     .background(Color(0xFF071324))
-                    .clickable { messages = listOf(ChatMessage(text = "Память диалога очищена. Жду команд.", isUser = false, isSystem = true)) }
+                    .clickable {
+                        tts?.stop(); isSpeakingTts = false
+                        messages = listOf(ChatMessage(text = "Память диалога очищена. Жду команд.", isUser = false, isSystem = true))
+                    }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Text("СБРОС", color = Color(0xFF00F0FF), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
@@ -283,16 +385,17 @@ fun JarvisMainScreen(engine: InferenceEngine) {
                     Box(Modifier.width(40.dp).height(6.dp).background(Color(0xFFFF6A00), RoundedCornerShape(3.dp)))
                 }
                 Spacer(Modifier.height(2.dp))
-                AiParticleSphere(isSpeaking = isThinking, modifier = Modifier.size(120.dp))
+                AiParticleSphere(isSpeaking = isThinking || isSpeakingTts || isListening, modifier = Modifier.size(120.dp))
                 Text(
                     text = when {
                         !isModelLoaded -> "ЗАГРУЗКА ЯДРА..."
-                        isThinking -> "ГЕНЕРАЦИЯ ОТВЕТА..."
+                        isListening -> "СЛУШАЮ КОМАНДУ..."
+                        isThinking -> "ОБРАБОТКА ДАННЫХ..."
+                        isSpeakingTts -> "ГОЛОСОВОЙ ОТВЕТ..."
                         else -> "J.A.R.V.I.S. // ОНЛАЙН"
                     },
-                    color = if (isThinking) Color(0xFFFF6A00) else Color(0xFF00F0FF).copy(alpha = 0.8f),
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
+                    color = if (isThinking || isListening || isSpeakingTts) Color(0xFFFF6A00) else Color(0xFF00F0FF).copy(alpha = 0.8f),
+                    fontSize = 11.sp, fontFamily = FontFamily.Monospace
                 )
             }
         }
@@ -320,7 +423,7 @@ fun JarvisMainScreen(engine: InferenceEngine) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Введите команду...", color = Color.Gray, fontSize = 14.sp, fontFamily = FontFamily.Monospace) },
+                placeholder = { Text(if (isListening) "Говорите..." else "Команда...", color = Color.Gray, fontSize = 14.sp, fontFamily = FontFamily.Monospace) },
                 maxLines = 4,
                 shape = RoundedCornerShape(22.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -331,31 +434,35 @@ fun JarvisMainScreen(engine: InferenceEngine) {
                 ),
                 modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.width(8.dp))
-            val canSend = isModelLoaded && !isThinking && input.isNotBlank()
+            Spacer(Modifier.width(6.dp))
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(54.dp).clip(CircleShape)
-                    .background(if (canSend) Color(0xFF0051FF) else Color(0xFF0A192F))
-                    .border(1.5.dp, if (canSend) Color(0xFF00F0FF) else Color(0xFF0051FF).copy(alpha = 0.3f), CircleShape)
-                    .clickable(enabled = canSend) {
-                        val userText = input.trim()
-                        input = ""
-                        messages = messages + ChatMessage(text = userText, isUser = true)
-                        isThinking = true
-                        scope.launch(Dispatchers.IO) {
-                            var reply = ""
-                            val replyId = System.nanoTime()
-                            messages = messages + ChatMessage(id = replyId, text = "▍", isUser = false)
-                            engine.sendUserPrompt(userText).collect { token ->
-                                reply += token
-                                messages = messages.dropLast(1) + ChatMessage(id = replyId, text = reply, isUser = false)
-                            }
-                            isThinking = false
+                modifier = Modifier.size(52.dp).clip(CircleShape)
+                    .background(if (isListening) Color(0xFFFF6A00) else Color(0xFF081426))
+                    .border(1.5.dp, if (isListening) Color(0xFFFF6A00) else Color(0xFF00F0FF).copy(alpha = 0.6f), CircleShape)
+                    .clickable(enabled = isModelLoaded && !isThinking) {
+                        if (isListening) {
+                            speechRecognizer?.stopListening()
+                            isListening = false
+                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startListening()
+                        } else {
+                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     }
             ) {
-                Text("➤", color = if (canSend) Color(0xFF00F0FF) else Color.Gray, fontSize = 20.sp)
+                Text(if (isListening) "■" else "🎤", color = if (isListening) Color.Black else Color(0xFF00F0FF), fontSize = 18.sp)
+            }
+            Spacer(Modifier.width(6.dp))
+            val canSend = isModelLoaded && !isThinking && input.isNotBlank()
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(52.dp).clip(CircleShape)
+                    .background(if (canSend) Color(0xFF0051FF) else Color(0xFF0A192F))
+                    .border(1.5.dp, if (canSend) Color(0xFF00F0FF) else Color(0xFF0051FF).copy(alpha = 0.3f), CircleShape)
+                    .clickable(enabled = canSend) { val t = input; input = ""; sendPrompt(t) }
+            ) {
+                Text("➤", color = if (canSend) Color(0xFF00F0FF) else Color.Gray, fontSize = 19.sp)
             }
         }
     }
